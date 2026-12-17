@@ -50,6 +50,16 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    superCoins: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    coinAwardedItemIds: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -76,6 +86,7 @@ userSchema.methods.toSelfJSON = function toSelfJSON() {
     role: this.role,
     bio: this.bio,
     defaultContactPreference: this.defaultContactPreference,
+    superCoins: this.superCoins,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,
   };

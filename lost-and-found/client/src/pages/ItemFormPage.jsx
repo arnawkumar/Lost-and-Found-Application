@@ -43,6 +43,7 @@ export default function ItemFormPage({ mode = 'lost' }) {
   const [itemName, setItemName] = useState('');
   const [category, setCategory] = useState('Mobile Phones');
   const [description, setDescription] = useState('');
+  const [condition, setCondition] = useState('Unknown');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [location, setLocation] = useState('');
   const [additionalDetails, setAdditionalDetails] = useState('');
@@ -87,6 +88,7 @@ export default function ItemFormPage({ mode = 'lost' }) {
         setItemName(item.itemName || '');
         setCategory(item.category || 'Other');
         setDescription(item.description || '');
+        setCondition(item.condition || 'Unknown');
         setDate(item.date ? new Date(item.date).toISOString().split('T')[0] : '');
         setLocation(item.location || '');
         setAdditionalDetails(item.additionalDetails || '');
@@ -127,6 +129,7 @@ export default function ItemFormPage({ mode = 'lost' }) {
       formData.append('itemName', itemName.trim());
       formData.append('category', category);
       formData.append('description', description.trim());
+      formData.append('condition', condition);
       formData.append('date', date);
       formData.append('location', location.trim());
       formData.append('additionalDetails', additionalDetails.trim());
@@ -250,6 +253,23 @@ export default function ItemFormPage({ mode = 'lost' }) {
             }
             className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
           />
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+            {isLost ? 'Condition When Last Seen' : 'Current Item Condition'}
+          </label>
+          <select
+            value={condition}
+            onChange={(e) => setCondition(e.target.value)}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+          >
+            <option value="New / Like New">New / Like New</option>
+            <option value="Good">Good</option>
+            <option value="Fair">Fair</option>
+            <option value="Damaged">Damaged</option>
+            <option value="Unknown">Unknown</option>
+          </select>
         </div>
 
         {/* Image Upload */}

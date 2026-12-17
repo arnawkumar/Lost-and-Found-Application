@@ -10,7 +10,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['message', 'reunited', 'system', 'report'],
+      enum: ['message', 'reunited', 'system', 'report', 'coin_reward', 'report_match'],
       default: 'system',
     },
     title: {
@@ -32,6 +32,10 @@ const notificationSchema = new mongoose.Schema(
       ref: 'Item',
       default: null,
     },
+    matchKey: {
+      type: String,
+      select: false,
+    },
     read: {
       type: Boolean,
       default: false,
@@ -40,6 +44,14 @@ const notificationSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+  }
+);
+
+notificationSchema.index(
+  { userId: 1, matchKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { type: 'report_match', matchKey: { $type: 'string' } },
   }
 );
 

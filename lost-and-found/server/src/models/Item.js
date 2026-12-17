@@ -34,6 +34,11 @@ const itemSchema = new mongoose.Schema(
       minlength: [10, 'Description must be at least 10 characters'],
       maxlength: [2000, 'Description cannot exceed 2000 characters'],
     },
+    condition: {
+      type: String,
+      enum: ['New / Like New', 'Good', 'Fair', 'Damaged', 'Unknown'],
+      default: 'Unknown',
+    },
     imageUrl: {
       type: String,
       default: '',
@@ -74,6 +79,11 @@ const itemSchema = new mongoose.Schema(
     },
     reunitedAt: {
       type: Date,
+      default: null,
+    },
+    rewardedTo: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
       default: null,
     },
   },

@@ -5,6 +5,7 @@ import {
   Check,
   CheckCheck,
   CheckCircle2,
+  Coins,
   Edit3,
   Eye,
   HeartHandshake,
@@ -16,6 +17,7 @@ import {
   Settings,
   Trash2,
   User as UserIcon,
+  UserPlus,
 } from 'lucide-react';
 import api, { resolveImageUrl } from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -37,6 +39,7 @@ export default function DashboardPage() {
     unreadNotifications,
     unreadMessages,
     refreshNotifications,
+    refreshProfile,
   } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -55,6 +58,15 @@ export default function DashboardPage() {
   const [messages, setMessages] = useState([]);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
+  const [showNewMessage, setShowNewMessage] = useState(false);
+  const [personQuery, setPersonQuery] = useState('');
+  const [people, setPeople] = useState([]);
+  const [peopleLoading, setPeopleLoading] = useState(false);
+  const [selectedPerson, setSelectedPerson] = useState(null);
+  const [newMessageText, setNewMessageText] = useState('');
+  const [newMessageError, setNewMessageError] = useState('');
+  const [sendingNewMessage, setSendingNewMessage] = useState(false);
+  const [selectedHelpers, setSelectedHelpers] = useState({});
 
   // Notifications state
   const [notifications, setNotifications] = useState([]);
@@ -125,10 +137,44 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    if (!showNewMessage || personQuery.trim().length < 2 || selectedPerson) {
+      setPeople([]);
+      return undefined;
+    }
+
+    let active = true;
+    const timer = setTimeout(async () => {
+      setPeopleLoading(true);
+      setNewMessageError('');
+      try {
+        const { data } = await api.get('/messages/people', {
+          params: { q: personQuery.trim() },
+        });
+        if (active) setPeople(data.people || []);
+      } catch (err) {
+        if (active) {
+          setNewMessageError(err.response?.data?.message || 'Could not search for people.');
+        }
+      } finally {
+        if (active) setPeopleLoading(false);
+      }
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [personQuery, selectedPerson, showNewMessage]);
+
+  useEffect(() => {
     fetchMyItems();
     fetchConversations();
     fetchNotificationList();
   }, [fetchMyItems, fetchConversations, fetchNotificationList]);
+
+  useEffect(() => {
+    refreshProfile();
+  }, [unreadNotifications, refreshProfile]);
 
   useEffect(() => {
     if (!selectedConvoId) return;
@@ -145,10 +191,12 @@ export default function DashboardPage() {
       .catch(() => {});
   }, [selectedConvoId, refreshNotifications]);
 
-  const handleToggleReunite = async (itemId) => {
+  const handleToggleReunite = async (itemId, helperId) => {
     try {
-      const { data } = await api.patch(`/items/${itemId}/reunite`);
+      const { data } = await api.patch(`/items/${itemId}/reunite`, helperId ? { helperId } : {});
       setMyItems((prev) => prev.map((it) => (it._id === itemId ? data.item : it)));
+      setSelectedHelpers((prev) => ({ ...prev, [itemId]: '' }));
+      if (data.coinsAwarded) alert(data.message);
       refreshNotifications();
       fetchNotificationList();
     } catch (err) {
@@ -182,6 +230,31 @@ export default function DashboardPage() {
       alert(err.response?.data?.message || 'Failed to send reply.');
     } finally {
       setSendingReply(false);
+    }
+  };
+
+  const handleStartConversation = async (e) => {
+    e.preventDefault();
+    if (!selectedPerson || !newMessageText.trim()) return;
+
+    setSendingNewMessage(true);
+    setNewMessageError('');
+    try {
+      const { data } = await api.post('/messages', {
+        receiverId: selectedPerson._id,
+        content: newMessageText.trim(),
+      });
+      setSelectedConvoId(data.conversationId);
+      setNewMessageText('');
+      setPersonQuery('');
+      setSelectedPerson(null);
+      setShowNewMessage(false);
+      await fetchConversations();
+      refreshNotifications();
+    } catch (err) {
+      setNewMessageError(err.response?.data?.message || 'Could not send your message.');
+    } finally {
+      setSendingNewMessage(false);
     }
   };
 
@@ -297,9 +370,13 @@ export default function DashboardPage() {
                   >
                     {item.type}
                   </span>
-                  {item.status === 'reunited' && (
+                  {item.status === 'reunited' ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700">
                       <CheckCircle2 className="w-3 h-3" /> Reunited
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
+                      Active
                     </span>
                   )}
                   <span className="text-xs text-slate-500">{item.category}</span>
@@ -307,6 +384,15 @@ export default function DashboardPage() {
                 <h3 className="font-bold text-slate-900 truncate">{item.itemName}</h3>
                 <p className="text-xs text-slate-500 mt-0.5 truncate">
                   {item.location} &bull; {new Date(item.date).toLocaleDateString()}
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Condition: {item.condition || 'Unknown'}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Posted {new Date(item.createdAt).toLocaleDateString()}
+                  {item.updatedAt && item.updatedAt !== item.createdAt
+                    ? ` · Updated ${new Date(item.updatedAt).toLocaleDateString()}`
+                    : ''}
                 </p>
               </div>
             </div>
@@ -326,7 +412,7 @@ export default function DashboardPage() {
               </Link>
               <button
                 type="button"
-                onClick={() => handleToggleReunite(item._id)}
+                onClick={() => handleToggleReunite(item._id, selectedHelpers[item._id])}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold ${
                   item.status === 'reunited'
                     ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -344,6 +430,36 @@ export default function DashboardPage() {
                 <Trash2 className="w-3.5 h-3.5" /> Delete
               </button>
             </div>
+            {item.status === 'active' && item.rewardedTo && (
+              <p className="w-full text-right text-xs text-emerald-700">
+                The 100 Super Coin helper reward has already been claimed.
+              </p>
+            )}
+            {item.status === 'active' && !item.rewardedTo && (() => {
+              const eligibleHelpers = conversations
+                .filter((convo) => convo.itemId?._id === item._id)
+                .flatMap((convo) => convo.participants || [])
+                .filter((person) => person._id !== user._id);
+              const uniqueHelpers = [...new Map(eligibleHelpers.map((person) => [person._id, person])).values()];
+              if (!uniqueHelpers.length) return null;
+              return (
+                <label className="w-full sm:w-auto text-xs text-slate-500">
+                  Reward a helper
+                  <select
+                    value={selectedHelpers[item._id] || ''}
+                    onChange={(e) =>
+                      setSelectedHelpers((prev) => ({ ...prev, [item._id]: e.target.value }))
+                    }
+                    className="ml-2 max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700"
+                  >
+                    <option value="">No helper selected</option>
+                    {uniqueHelpers.map((person) => (
+                      <option key={person._id} value={person._id}>{person.name}</option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })()}
           </div>
         ))}
       </div>
@@ -457,7 +573,7 @@ export default function DashboardPage() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-8 pt-6 border-t border-slate-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mt-8 pt-6 border-t border-slate-100">
                   <div className="p-4 rounded-2xl bg-rose-50/70 border border-rose-100">
                     <p className="text-xs font-semibold text-rose-700 uppercase">My Lost Posts</p>
                     <p className="font-display text-2xl font-extrabold text-slate-900 mt-1">
@@ -474,6 +590,14 @@ export default function DashboardPage() {
                     <p className="text-xs font-semibold text-indigo-700 uppercase">Reunited</p>
                     <p className="font-display text-2xl font-extrabold text-indigo-700 mt-1">
                       {reunitedCount}
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-100">
+                    <p className="text-xs font-semibold text-amber-700 uppercase flex items-center gap-1">
+                      <Coins className="w-3.5 h-3.5" /> Super Coins
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-amber-700 mt-1">
+                      {user?.superCoins || 0}
                     </p>
                   </div>
                 </div>
@@ -540,19 +664,104 @@ export default function DashboardPage() {
             <div className="bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-sm grid grid-cols-1 md:grid-cols-12 min-h-[540px]">
               {/* Conversations List */}
               <div className="md:col-span-5 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col">
-                <div className="p-4 border-b border-slate-100">
-                  <h2 className="font-display font-bold text-slate-900">Conversations</h2>
-                  <p className="text-xs text-slate-500">Private in-app chat history</p>
+                <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display font-bold text-slate-900">Conversations</h2>
+                    <p className="text-xs text-slate-500">Private in-app chat history</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewMessage((open) => !open);
+                      setSelectedPerson(null);
+                      setPersonQuery('');
+                      setNewMessageError('');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    New message
+                  </button>
                 </div>
+
+                {showNewMessage && (
+                  <form onSubmit={handleStartConversation} className="p-4 border-b border-slate-100 space-y-3">
+                    {selectedPerson ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-indigo-50 px-3 py-2">
+                        <span className="text-sm font-semibold text-indigo-900">
+                          Message {selectedPerson.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPerson(null)}
+                          className="text-xs font-semibold text-indigo-700 hover:underline"
+                        >
+                          Change
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <input
+                          type="search"
+                          value={personQuery}
+                          onChange={(e) => setPersonQuery(e.target.value)}
+                          placeholder="Find someone by name"
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        {peopleLoading && <p className="text-xs text-slate-500">Searching...</p>}
+                        {personQuery.trim().length >= 2 && !peopleLoading && people.length === 0 && !newMessageError && (
+                          <p className="text-xs text-slate-500">No people found. Try another name.</p>
+                        )}
+                        {people.length > 0 && (
+                          <div className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
+                            {people.map((person) => (
+                              <button
+                                key={person._id}
+                                type="button"
+                                onClick={() => setSelectedPerson(person)}
+                                className="w-full px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                {person.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {selectedPerson && (
+                      <>
+                        <textarea
+                          rows={3}
+                          required
+                          maxLength={2000}
+                          value={newMessageText}
+                          onChange={(e) => setNewMessageText(e.target.value)}
+                          placeholder="Write your message..."
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <button
+                          type="submit"
+                          disabled={sendingNewMessage || !newMessageText.trim()}
+                          className="w-full rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-600 disabled:opacity-50"
+                        >
+                          {sendingNewMessage ? 'Sending...' : 'Send message'}
+                        </button>
+                      </>
+                    )}
+                    {newMessageError && (
+                      <p className="text-xs font-medium text-rose-700">{newMessageError}</p>
+                    )}
+                  </form>
+                )}
 
                 <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
                   {conversations.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">
-                      No messages yet. Contact an item poster from any item page to start chatting.
+                      No messages yet. Start a direct chat or contact a report owner.
                     </div>
                   ) : (
                     conversations.map((convo) => {
-                      const other = convo.participants?.find((p) => p._id !== user._id) || {};
+                      const other = convo.participants?.find((p) => p._id.toString() !== user._id.toString()) || {};
                       const active = convo._id === selectedConvoId;
                       return (
                         <button
@@ -583,7 +792,7 @@ export default function DashboardPage() {
                               )}
                             </div>
                             <p className="text-[11px] font-semibold text-indigo-600 truncate">
-                              {convo.itemId?.itemName || 'Item'}
+                              {convo.itemId?.itemName || 'Direct message'}
                             </p>
                             <p className="text-xs text-slate-500 truncate mt-0.5">
                               {convo.lastMessage}
@@ -603,14 +812,18 @@ export default function DashboardPage() {
                     <div className="p-4 bg-white border-b border-slate-200 flex items-center justify-between">
                       <div>
                         <p className="font-bold text-sm text-slate-900">
-                          {activeConvo.participants?.find((p) => p._id !== user._id)?.name || 'Chat'}
+                          {activeConvo.participants?.find((p) => p._id.toString() !== user._id.toString())?.name || 'Chat'}
                         </p>
-                        <Link
-                          to={`/items/${activeConvo.itemId?._id}`}
-                          className="text-xs font-semibold text-indigo-600 hover:underline"
-                        >
-                          Item: {activeConvo.itemId?.itemName}
-                        </Link>
+                        {activeConvo.itemId ? (
+                          <Link
+                            to={`/items/${activeConvo.itemId._id}`}
+                            className="text-xs font-semibold text-indigo-600 hover:underline"
+                          >
+                            Report: {activeConvo.itemId.itemName}
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-slate-500">Private direct conversation</span>
+                        )}
                       </div>
                       <span className="text-[11px] font-semibold text-slate-400">
                         Gmail Hidden

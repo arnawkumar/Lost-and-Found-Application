@@ -5,7 +5,6 @@ const conversationSchema = new mongoose.Schema(
     itemId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Item',
-      required: true,
       index: true,
     },
     participants: [

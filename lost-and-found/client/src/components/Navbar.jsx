@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  Coins,
   Compass,
   LayoutDashboard,
   LogOut,
@@ -142,6 +143,9 @@ export default function Navbar() {
                       <div className="px-4 py-2 border-b border-slate-100">
                         <p className="text-sm font-bold text-slate-900 truncate">{user.name}</p>
                         <p className="text-xs text-slate-500 truncate">{user.email}</p>
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                          <Coins className="w-3.5 h-3.5" /> {user.superCoins || 0} Super Coins
+                        </p>
                       </div>
                       <Link
                         to="/dashboard"

@@ -11,7 +11,6 @@ const messageSchema = new mongoose.Schema(
     itemId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Item',
-      required: true,
     },
     senderId: {
       type: mongoose.Schema.Types.ObjectId,

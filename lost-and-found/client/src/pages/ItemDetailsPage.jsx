@@ -35,6 +35,8 @@ export default function ItemDetailsPage() {
 
   const [showReportModal, setShowReportModal] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const [itemHelpers, setItemHelpers] = useState([]);
+  const [selectedHelperId, setSelectedHelperId] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -59,11 +61,41 @@ export default function ItemDetailsPage() {
   const isOwner = Boolean(user && item?.userId?._id === user._id);
   const isAdmin = user?.role === 'admin';
 
+  useEffect(() => {
+    if (!isOwner || !item || item.status !== 'active') {
+      setItemHelpers([]);
+      return undefined;
+    }
+
+    let active = true;
+    api
+      .get('/messages/conversations', { params: { itemId: item._id } })
+      .then(({ data }) => {
+        if (!active) return;
+        const helpers = (data.conversations || [])
+          .flatMap((conversation) => conversation.participants || [])
+          .filter((person) => person._id.toString() !== user._id.toString());
+        setItemHelpers([...new Map(helpers.map((person) => [person._id, person])).values()]);
+      })
+      .catch(() => {
+        if (active) setItemHelpers([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOwner, item?._id, item?.status, user?._id]);
+
   const handleToggleReunite = async () => {
     setActionBusy(true);
     try {
-      const { data } = await api.patch(`/items/${item._id}/reunite`);
+      const { data } = await api.patch(
+        `/items/${item._id}/reunite`,
+        selectedHelperId ? { helperId: selectedHelperId } : {}
+      );
       setItem(data.item);
+      setSelectedHelperId('');
+      if (data.coinsAwarded) alert(data.message);
       refreshNotifications();
     } catch (err) {
       alert(err.response?.data?.message || 'Could not update item status.');
@@ -177,10 +209,14 @@ export default function ItemDetailsPage() {
               >
                 {isLost ? 'Lost Item' : 'Found Item'}
               </span>
-              {isReunited && (
+              {isReunited ? (
                 <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-indigo-600 text-white shadow">
                   <CheckCircle2 className="w-4 h-4" />
                   Successfully Reunited
+                </span>
+              ) : (
+                <span className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-500 text-white shadow">
+                  Active Report
                 </span>
               )}
             </div>
@@ -197,7 +233,7 @@ export default function ItemDetailsPage() {
               </h1>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
               <div className="flex items-start gap-3">
                 <MapPin className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
                 <div>
@@ -222,6 +258,14 @@ export default function ItemDetailsPage() {
                       year: 'numeric',
                     })}
                   </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase">Item Condition</p>
+                  <p className="text-sm font-bold text-slate-900 mt-0.5">{item.condition || 'Unknown'}</p>
                 </div>
               </div>
             </div>
@@ -296,19 +340,41 @@ export default function ItemDetailsPage() {
             {isOwner || isAdmin ? (
               <div className="space-y-3 pt-1">
                 {isOwner && (
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={handleToggleReunite}
-                    className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-colors ${
-                      isReunited
-                        ? 'bg-slate-100 text-slate-800 hover:bg-slate-200'
-                        : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    {isReunited ? 'Reopen as Active' : 'Mark as Successfully Reunited'}
-                  </button>
+                  <>
+                    {!isReunited && item.rewardedTo && (
+                      <p className="text-xs text-emerald-700">
+                        The 100 Super Coin helper reward has already been claimed.
+                      </p>
+                    )}
+                    {!isReunited && !item.rewardedTo && itemHelpers.length > 0 && (
+                      <label className="block text-xs font-medium text-slate-600">
+                        Reward a helper with 100 Super Coins (optional)
+                        <select
+                          value={selectedHelperId}
+                          onChange={(e) => setSelectedHelperId(e.target.value)}
+                          className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700"
+                        >
+                          <option value="">No helper selected</option>
+                          {itemHelpers.map((helper) => (
+                            <option key={helper._id} value={helper._id}>{helper.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={handleToggleReunite}
+                      className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-colors ${
+                        isReunited
+                          ? 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                          : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      {isReunited ? 'Reopen as Active' : 'Mark as Successfully Reunited'}
+                    </button>
+                  </>
                 )}
 
                 <div className="grid grid-cols-2 gap-3">

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Calendar, MapPin, ArrowRight, CheckCircle2, Tag } from 'lucide-react';
+import { Calendar, MapPin, ArrowRight, CheckCircle2, ShieldCheck, Tag } from 'lucide-react';
 import { resolveImageUrl } from '../api/axios';
 import CategoryIcon from './CategoryIcon';
 
@@ -44,10 +44,14 @@ export default function ItemCard({ item }) {
             {isLost ? 'Lost' : 'Found'}
           </span>
 
-          {isReunited && (
+          {isReunited ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-600/95 text-white shadow-sm">
               <CheckCircle2 className="w-3.5 h-3.5" />
               Reunited
+            </span>
+          ) : (
+            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/95 text-white shadow-sm">
+              Active
             </span>
           )}
         </div>
@@ -75,6 +79,10 @@ export default function ItemCard({ item }) {
           <div className="flex items-center gap-2">
             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span>{formattedDate}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>Condition: {item.condition || 'Unknown'}</span>
           </div>
         </div>
 

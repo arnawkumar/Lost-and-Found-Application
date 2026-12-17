@@ -1,8 +1,11 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Item from '../models/Item.js';
 import Category from '../models/Category.js';
 import Notification from '../models/Notification.js';
 import Report from '../models/Report.js';
+import Conversation from '../models/Conversation.js';
+import User from '../models/User.js';
 import { protect } from '../middleware/auth.js';
 import { uploadSingleImage } from '../middleware/upload.js';
 import { uploadImage, deleteImage } from '../config/cloudinary.js';
@@ -13,6 +16,79 @@ const PUBLIC_USER_FIELDS = '_id name profileImage bio createdAt';
 
 function escapeRegex(value = '') {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const MATCH_STOP_WORDS = new Set([
+  'a', 'an', 'and', 'found', 'for', 'have', 'i', 'item', 'it', 'lost', 'me',
+  'my', 'near', 'of', 'on', 'or', 'please', 'report', 'the', 'this', 'was',
+  'with',
+]);
+
+function getIdentityTokens(value = '') {
+  const words = String(value)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .match(/[a-z0-9]+/g) || [];
+  return new Set(words.filter((word) => word.length > 2 && !MATCH_STOP_WORDS.has(word)));
+}
+
+function isPossibleMatch(first, second) {
+  const firstName = getIdentityTokens(first.itemName);
+  const secondName = getIdentityTokens(second.itemName);
+  if (!firstName.size || !secondName.size) return false;
+
+  const sharedNameCount = [...firstName].filter((word) => secondName.has(word)).length;
+  const nameSimilarity = (2 * sharedNameCount) / (firstName.size + secondName.size);
+  if (nameSimilarity < 0.5) return false;
+
+  const firstIdentity = getIdentityTokens(
+    `${first.itemName} ${first.description} ${first.additionalDetails}`
+  );
+  const secondIdentity = getIdentityTokens(
+    `${second.itemName} ${second.description} ${second.additionalDetails}`
+  );
+  const sharedIdentityCount = [...firstIdentity].filter((word) => secondIdentity.has(word)).length;
+  return sharedIdentityCount >= 2;
+}
+
+async function createMatchNotification(recipientId, matchedItem, matchKey) {
+  try {
+    await Notification.create({
+      userId: recipientId,
+      type: 'report_match',
+      title: 'Possible Lost & Found Match',
+      message: `A ${matchedItem.type} report for "${matchedItem.itemName}" may match your report. Review the details and contact the poster to confirm.`,
+      link: `/items/${matchedItem._id}`,
+      relatedItemId: matchedItem._id,
+      matchKey,
+    });
+  } catch (err) {
+    if (err.code === 11000) return;
+    throw err;
+  }
+}
+
+async function notifyMatchingReports(item) {
+  if (item.status !== 'active') return;
+
+  const matchingReports = await Item.find({
+    _id: { $ne: item._id },
+    userId: { $ne: item.userId },
+    type: item.type === 'lost' ? 'found' : 'lost',
+    category: item.category,
+    status: 'active',
+  }).select('_id userId type itemName description additionalDetails');
+
+  for (const report of matchingReports) {
+    if (!isPossibleMatch(item, report)) continue;
+
+    const matchKey = [item._id.toString(), report._id.toString()].sort().join(':');
+    await Promise.all([
+      createMatchNotification(item.userId, report, matchKey),
+      createMatchNotification(report.userId, item, matchKey),
+    ]);
+  }
 }
 
 // GET /api/items/stats
@@ -194,6 +270,7 @@ router.post('/', protect, uploadSingleImage, async (req, res, next) => {
       itemName,
       category,
       description,
+      condition,
       date,
       location,
       additionalDetails,
@@ -223,6 +300,7 @@ router.post('/', protect, uploadSingleImage, async (req, res, next) => {
       itemName: itemName.trim(),
       category: category.trim(),
       description: description.trim(),
+      condition: condition || 'Unknown',
       imageUrl,
       imagePublicId,
       date: new Date(date),
@@ -231,6 +309,7 @@ router.post('/', protect, uploadSingleImage, async (req, res, next) => {
       contactPreference: (contactPreference || 'In-App Messaging').trim(),
     });
 
+    await notifyMatchingReports(item);
     await item.populate('userId', PUBLIC_USER_FIELDS);
     res.status(201).json({ item, message: 'Item posted successfully.' });
   } catch (err) {
@@ -255,6 +334,7 @@ router.put('/:id', protect, uploadSingleImage, async (req, res, next) => {
       itemName,
       category,
       description,
+      condition,
       date,
       location,
       additionalDetails,
@@ -265,6 +345,7 @@ router.put('/:id', protect, uploadSingleImage, async (req, res, next) => {
     if (itemName !== undefined) item.itemName = itemName.trim();
     if (category !== undefined) item.category = category.trim();
     if (description !== undefined) item.description = description.trim();
+    if (condition !== undefined) item.condition = condition;
     if (date !== undefined) item.date = new Date(date);
     if (location !== undefined) item.location = location.trim();
     if (additionalDetails !== undefined) item.additionalDetails = additionalDetails.trim();
@@ -284,6 +365,7 @@ router.put('/:id', protect, uploadSingleImage, async (req, res, next) => {
     }
 
     await item.save();
+    await notifyMatchingReports(item);
     await item.populate('userId', PUBLIC_USER_FIELDS);
     res.json({ item, message: 'Item updated successfully.' });
   } catch (err) {
@@ -294,7 +376,7 @@ router.put('/:id', protect, uploadSingleImage, async (req, res, next) => {
 // PATCH /api/items/:id/reunite
 router.patch('/:id/reunite', protect, async (req, res, next) => {
   try {
-    const item = await Item.findById(req.params.id);
+    let item = await Item.findById(req.params.id);
     if (!item || item.status === 'removed') {
       return res.status(404).json({ message: 'Item not found.' });
     }
@@ -304,10 +386,72 @@ router.patch('/:id/reunite', protect, async (req, res, next) => {
       return res.status(403).json({ message: 'You are not authorized to update this item.' });
     }
 
-    item.status = item.status === 'reunited' ? 'active' : 'reunited';
-    item.reunitedAt = item.status === 'reunited' ? new Date() : null;
-    await item.save();
+    const reopening = item.status === 'reunited';
+    const helperId = req.body.helperId;
+    if (helperId && (!isOwner || !mongoose.isValidObjectId(helperId))) {
+      return res.status(400).json({ message: 'Only the item owner can nominate a valid helper.' });
+    }
+
+    let helper = null;
+    if (helperId) {
+      const helperConversation = await Conversation.findOne({
+        itemId: item._id,
+        participants: { $all: [req.user._id, helperId], $size: 2 },
+      });
+      if (!helperConversation) {
+        return res.status(400).json({ message: 'Choose a helper you have messaged about this item.' });
+      }
+      helper = await User.findOne({ _id: helperId, isBlocked: false });
+      if (!helper) {
+        return res.status(404).json({ message: 'The selected helper is no longer available.' });
+      }
+      if (item.rewardedTo && item.rewardedTo.toString() !== helper._id.toString()) {
+        return res.status(409).json({ message: 'A helper has already received the reward for this item.' });
+      }
+    }
+
+    const filter = { _id: item._id, status: reopening ? 'reunited' : 'active' };
+    const update = {
+      $set: {
+        status: reopening ? 'active' : 'reunited',
+        reunitedAt: reopening ? null : new Date(),
+      },
+    };
+    if (!reopening && helper && !item.rewardedTo) {
+      filter.rewardedTo = null;
+      update.$set.rewardedTo = helper._id;
+    }
+    item = await Item.findOneAndUpdate(filter, update, { new: true });
+    if (!item) {
+      return res.status(409).json({ message: 'The item status changed. Refresh and try again.' });
+    }
     await item.populate('userId', PUBLIC_USER_FIELDS);
+
+    let coinsAwarded = 0;
+    const rewardRecipientId = !reopening && isOwner ? item.rewardedTo : null;
+    if (rewardRecipientId) {
+      const rewardResult = await User.updateOne(
+        {
+          _id: rewardRecipientId,
+          coinAwardedItemIds: { $ne: item._id },
+        },
+        {
+          $inc: { superCoins: 100 },
+          $addToSet: { coinAwardedItemIds: item._id },
+        }
+      );
+      if (rewardResult.modifiedCount === 1) {
+        coinsAwarded = 100;
+        await Notification.create({
+          userId: rewardRecipientId,
+          type: 'coin_reward',
+          title: 'You earned 100 Super Coins!',
+          message: `Thank you for helping reunite "${item.itemName}".`,
+          link: '/dashboard',
+          relatedItemId: item._id,
+        });
+      }
+    }
 
     if (item.status === 'reunited') {
       await Notification.create({
@@ -320,7 +464,13 @@ router.patch('/:id/reunite', protect, async (req, res, next) => {
       });
     }
 
-    res.json({ item, message: `Item marked as ${item.status}.` });
+    res.json({
+      item,
+      coinsAwarded,
+      message: coinsAwarded
+        ? `Item marked as reunited. The helper earned ${coinsAwarded} Super Coins.`
+        : `Item marked as ${item.status}.`,
+    });
   } catch (err) {
     next(err);
   }

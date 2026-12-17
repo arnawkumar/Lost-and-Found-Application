@@ -6,10 +6,10 @@ A full-stack Lost & Found web application built with **React**, **Tailwind CSS**
 
 - **Home & Discovery**: Hero search bar, quick Report Lost / Report Found CTAs, live lost/found/reunited statistics, clickable categories, recently uploaded listings, and How It Works guide.
 - **Google OAuth 2.0 & Email Auth**: Sign in with Google (`@react-oauth/google` + `google-auth-library`) or register/login with email & password, JWT session management, profile editing, and avatar uploads.
-- **Lost & Found Reporting**: Dedicated forms for Lost and Found items with Cloudinary image upload (plus local fallback in dev), categories, dates, locations, identifying details, and contact preferences.
+- **Lost & Found Reporting**: Dedicated forms for Lost and Found items with condition details, Cloudinary image upload (plus local fallback in dev), categories, dates, locations, identifying details, and contact preferences. Matching active lost/found reports notify both owners when category, item-name, and identifying details overlap.
 - **Database-Powered Browse & Search**: Filter by Lost/Found/Reunited status, category, location, date range, keywords, and sort order with pagination.
-- **Privacy-First In-App Messaging**: Contact owners/finders without ever exposing private Gmail addresses publicly. Includes conversation history, unread badges, and real-time notifications.
-- **User Dashboard**: Manage My Profile, My Lost Items, My Found Items, Edit/Delete posts, Mark as Reunited, Messages, Notifications, and Account Settings.
+- **Privacy-First In-App Messaging**: Contact owners/finders or start a direct chat with any community member without exposing private email addresses. Includes conversation history, unread badges, and notifications.
+- **User Dashboard**: Track active and reunited report status, manage posts, messages, notifications, and account settings. Item owners can nominate a conversation participant for a one-time 100 Super Coin reward when marking an item reunited.
 - **Admin Dashboard**: Role-protected moderation center to view platform analytics, manage users, delete inappropriate/fake posts, review reported content, and manage categories.
 
 ## Project Structure
