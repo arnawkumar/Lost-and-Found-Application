@@ -60,6 +60,14 @@ const authLimiter = rateLimit({
 // Serve locally uploaded fallback images when Cloudinary is not configured
 app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
 
+app.get('/', (_req, res) => {
+  res.json({
+    service: 'lost-and-found-api',
+    message: 'Lost & Found API is running.',
+    health: '/api/health',
+  });
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'lost-and-found-api', timestamp: new Date().toISOString() });
 });

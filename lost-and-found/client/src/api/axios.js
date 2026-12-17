@@ -1,6 +1,11 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '') || '';
+const API_BASE_URL = configuredApiUrl
+  ? /\/api$/i.test(configuredApiUrl)
+    ? configuredApiUrl
+    : `${configuredApiUrl}/api`
+  : '/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -36,7 +41,7 @@ export function resolveImageUrl(url) {
   // Relative /uploads/... path
   const apiUrl = import.meta.env.VITE_API_URL;
   if (apiUrl && apiUrl.startsWith('http')) {
-    const origin = apiUrl.replace(/\/api\/?$/, '');
+    const origin = apiUrl.replace(/\/api\/?$/i, '').replace(/\/+$/, '');
     return `${origin}${url}`;
   }
   return url;

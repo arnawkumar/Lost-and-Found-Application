@@ -48,5 +48,5 @@ npm run dev
 
 ## Deployment
 
-- **Frontend (Vercel)**: Deploy `client/` with build command `npm run build` and output directory `dist`. `client/vercel.json` handles SPA routing. Set `VITE_API_URL` (e.g., `https://your-api.onrender.com/api`) and `VITE_GOOGLE_CLIENT_ID`.
+- **Frontend (Vercel)**: Deploy `client/` with build command `npm run build` and output directory `dist`. `client/vercel.json` handles SPA routing. Set `VITE_API_URL` to your backend URL (with or without the `/api` suffix) and `VITE_GOOGLE_CLIENT_ID`.
 - **Backend (Render)**: Use `render.yaml` or deploy `server/` with `npm install` and `npm start`. Configure `MONGODB_URI`, `JWT_SECRET`, `CLIENT_URL`, `GOOGLE_CLIENT_ID`, and Cloudinary environment variables.
