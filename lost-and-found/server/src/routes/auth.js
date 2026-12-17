@@ -8,8 +8,8 @@ import { uploadImage } from '../config/cloudinary.js';
 
 const router = express.Router();
 
-function getGoogleClient() {
-  return new OAuth2Client(process.env.GOOGLE_CLIENT_ID || undefined);
+function getGoogleClient(clientId) {
+  return new OAuth2Client(clientId);
 }
 
 // POST /api/auth/register
@@ -84,16 +84,26 @@ router.post('/google', async (req, res, next) => {
     let googleProfile = null;
 
     if (credential) {
-      const clientId = process.env.GOOGLE_CLIENT_ID;
+      const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
       if (!clientId || clientId.startsWith('your_')) {
         return res.status(503).json({
-          message: 'Google OAuth is not configured on the server yet. Set GOOGLE_CLIENT_ID in server/.env.',
+          message: 'Google OAuth is not configured on the server. Set GOOGLE_CLIENT_ID in the Render environment.',
         });
       }
-      const ticket = await getGoogleClient().verifyIdToken({
-        idToken: credential,
-        audience: clientId,
-      });
+      let ticket;
+      try {
+        ticket = await getGoogleClient(clientId).verifyIdToken({
+          idToken: credential,
+          audience: clientId,
+        });
+      } catch (err) {
+        if (/audience|recipient|invalid token|invalid jwt/i.test(err.message || '')) {
+          return res.status(401).json({
+            message: 'Google credential verification failed. Ensure VITE_GOOGLE_CLIENT_ID on Vercel matches GOOGLE_CLIENT_ID on Render.',
+          });
+        }
+        return next(err);
+      }
       const payload = ticket.getPayload();
       googleProfile = {
         googleId: payload.sub,

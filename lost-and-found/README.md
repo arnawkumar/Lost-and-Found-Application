@@ -48,5 +48,5 @@ npm run dev
 
 ## Deployment
 
-- **Frontend (Vercel)**: Deploy `client/` with build command `npm run build` and output directory `dist`. `client/vercel.json` handles SPA routing. Set `VITE_API_URL` to your backend URL (with or without the `/api` suffix) and `VITE_GOOGLE_CLIENT_ID`.
-- **Backend (Render)**: Use `render.yaml` or deploy `server/` with `npm install` and `npm start`. Configure `MONGODB_URI`, `JWT_SECRET`, `CLIENT_URL`, `GOOGLE_CLIENT_ID`, and Cloudinary environment variables.
+- **Frontend (Vercel)**: Deploy `client/` with build command `npm run build` and output directory `dist`. `client/vercel.json` handles SPA routing. Set `VITE_API_URL` to your backend URL (with or without the `/api` suffix) and `VITE_GOOGLE_CLIENT_ID` to your Google OAuth **Web application** client ID, then redeploy. Google Cloud Console's Authorized JavaScript origins must include the exact production Vercel domain (and any custom domain).
+- **Backend (Render)**: Use `render.yaml` or deploy `server/` with `npm install` and `npm start`. Configure `MONGODB_URI`, `JWT_SECRET`, and `GOOGLE_CLIENT_ID` using the same OAuth client ID as Vercel. Set `CLIENT_URL` to the exact Vercel origin (scheme and hostname, no path); multiple origins can be comma-separated. The `/api/health` response reports whether the server-side Google client ID is configured.

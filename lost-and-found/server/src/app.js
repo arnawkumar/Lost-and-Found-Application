@@ -26,15 +26,24 @@ app.use(
   })
 );
 
+function normalizeOrigin(value) {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return value.replace(/\/+$/, '');
+  }
+}
+
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
   .map((o) => o.trim())
-  .filter(Boolean);
+  .filter(Boolean)
+  .map(normalizeOrigin);
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
+      if (!origin || allowedOrigins.includes(normalizeOrigin(origin)) || process.env.NODE_ENV !== 'production') {
         return callback(null, true);
       }
       return callback(new Error('Not allowed by CORS'));
@@ -69,7 +78,13 @@ app.get('/', (_req, res) => {
 });
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'lost-and-found-api', timestamp: new Date().toISOString() });
+  const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  res.json({
+    status: 'ok',
+    service: 'lost-and-found-api',
+    googleOAuthConfigured: Boolean(googleClientId && !googleClientId.startsWith('your_')),
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.use('/api/auth', authLimiter, authRoutes);

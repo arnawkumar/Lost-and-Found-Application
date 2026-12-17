@@ -17,7 +17,7 @@ export default function AuthPage({ initialMode = 'login' }) {
   const location = useLocation();
   const redirectTo = location.state?.from || '/dashboard';
 
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
   const hasGoogleClient = Boolean(googleClientId && !googleClientId.startsWith('your_'));
 
   const handleSubmit = async (e) => {
